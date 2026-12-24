@@ -1,0 +1,1 @@
+function e(e){let t=String(e||``).trim().toLowerCase();return t.includes(`debt owed to me`)?`owed`:t.includes(`debts repaid to me`)?`repaid`:null}export{e as t};
