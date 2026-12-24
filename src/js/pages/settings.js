@@ -4,6 +4,10 @@ import {
 	exportData,
 	importData,
 } from "../cloud-storage.js";
+import {
+	getCurrentUser,
+	sendPasswordResetEmailToUser,
+} from "../auth.js";
 import { showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 
@@ -30,6 +34,36 @@ function bindSettingsHandlers() {
 	document
 		.getElementById("import-data")
 		?.addEventListener("click", handleImportData);
+
+	document
+		.getElementById("reset-password")
+		?.addEventListener("click", openPasswordResetModal);
+}
+
+function openPasswordResetModal() {
+	const email = getCurrentUser()?.email?.trim();
+	if (!email) {
+		showToast("Unable to find an email address for your account.", {
+			timeout: 8000,
+		});
+		return;
+	}
+
+	showModal({
+		title: "Reset password",
+		html: `<p>Send a password reset link to <strong>${escapeHtml(email)}</strong>?</p>`,
+		saveText: "Send reset email",
+		onSave: async () => {
+			const result = await sendPasswordResetEmailToUser(email);
+			if (!result.success) {
+				alert(`Unable to send reset email: ${result.error}`);
+				return false;
+			}
+
+			showToast("Password reset email sent. Please check your inbox.");
+			return true;
+		},
+	});
 }
 
 async function openRestartModal() {
@@ -172,4 +206,13 @@ function handleImportData() {
 	});
 
 	input.click();
+}
+
+function escapeHtml(value) {
+	return String(value)
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
 }

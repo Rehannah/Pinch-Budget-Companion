@@ -71,6 +71,10 @@ function bindTransactionHandlers() {
 	document
 		.getElementById("transactions")
 		?.addEventListener("click", handleTransactionListClick);
+
+	document
+		.getElementById("transaction-search")
+		?.addEventListener("input", renderTransactions);
 }
 
 function updateBankPoolControl() {
@@ -537,7 +541,42 @@ async function renderTransactions() {
 		);
 	}
 
+	const query = document
+		.getElementById("transaction-search")
+		?.value.trim()
+		.toLowerCase();
+	if (query) {
+		transactions = transactions.filter((transaction) => {
+			const category = state.categories.find(
+				(item) => item.id === transaction.categoryId,
+			);
+			const amount = Number(transaction.amount);
+			const searchableText = [
+				transaction.description,
+				transaction.date,
+				formatDate(transaction.date),
+				category?.name,
+				transaction.type,
+				transaction.bankPool ? "bank pool" : "",
+				Number.isFinite(amount) ? amount.toFixed(2) : transaction.amount,
+				Number.isFinite(amount) ? `$${amount.toFixed(2)}` : "",
+			]
+				.join(" ")
+				.toLowerCase();
+
+			return searchableText.includes(query);
+		});
+	}
+
 	transactions.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+	if (query && transactions.length === 0) {
+		const emptyMessage = document.createElement("li");
+		emptyMessage.className = "text-muted small py-2";
+		emptyMessage.textContent = "No transactions match your search.";
+		list.appendChild(emptyMessage);
+		return;
+	}
 
 	transactions.forEach((transaction) => {
 		const category = state.categories.find(
