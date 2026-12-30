@@ -2,12 +2,10 @@ import {
 	getState,
 	resetForNewMonth,
 	exportData,
+	exportTransactionsCsv,
 	importData,
 } from "../cloud-storage.js";
-import {
-	getCurrentUser,
-	sendPasswordResetEmailToUser,
-} from "../auth.js";
+import { getCurrentUser, sendPasswordResetEmailToUser } from "../auth.js";
 import { showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 
@@ -30,6 +28,10 @@ function bindSettingsHandlers() {
 	document
 		.getElementById("export-data")
 		?.addEventListener("click", handleExportData);
+
+	document
+		.getElementById("export-excel-data")
+		?.addEventListener("click", handleExcelExport);
 
 	document
 		.getElementById("import-data")
@@ -177,7 +179,23 @@ async function handleExportData() {
 	anchor.click();
 
 	URL.revokeObjectURL(url);
-	showToast("Data exported successfully.");
+	showToast("Backup exported successfully.");
+}
+
+async function handleExcelExport() {
+	const csv = await exportTransactionsCsv();
+	const blob = new Blob(["\uFEFF", csv], {
+		type: "text/csv;charset=utf-8",
+	});
+	const url = URL.createObjectURL(blob);
+
+	const anchor = document.createElement("a");
+	anchor.href = url;
+	anchor.download = "pinch-transactions.csv";
+	anchor.click();
+
+	URL.revokeObjectURL(url);
+	showToast("CSV exported for Excel.");
 }
 
 function handleImportData() {

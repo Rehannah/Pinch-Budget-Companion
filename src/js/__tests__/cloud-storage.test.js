@@ -22,6 +22,7 @@ const {
 	deleteTransaction,
 	resetForNewMonth,
 	saveState,
+	exportTransactionsCsv,
 } = await import("../cloud-storage.js");
 
 function existingState() {
@@ -60,6 +61,93 @@ beforeEach(() => {
 });
 
 describe("transaction Firestore persistence", () => {
+	it("exports transactions in Excel-compatible CSV format", async () => {
+		const state = existingState();
+		state.categories.push(
+			{
+				id: "salary",
+				name: "Salary",
+				type: "income",
+			},
+			{
+				id: "debt-dad",
+				name: "Debt owed to me: Dad",
+				type: "expense",
+				limit: 5000,
+			},
+		);
+		state.transactions = [
+			{
+				id: "tx-csv-1",
+				date: "2027-01-12",
+				entryAt: "2027-01-12T10:15:00.000Z",
+				amount: 10000,
+				categoryId: "salary",
+				type: "income",
+				description: "Salary, January",
+			},
+			{
+				id: "tx-csv-2",
+				date: "2027-01-13",
+				entryAt: "2027-01-13T09:30:00.000Z",
+				amount: 5000,
+				categoryId: "debt-dad",
+				type: "expense",
+				description: "Dad owes 5K [Dad]",
+			},
+		];
+		firestore.getDoc.mockResolvedValue({
+			exists: () => true,
+			data: () => structuredClone(state),
+		});
+
+		const csv = await exportTransactionsCsv();
+		const lines = csv.split("\r\n");
+
+		expect(lines[0]).toBe(
+			"Month,Date,Transaction Type,Category,Description,Amount,Person",
+		);
+		expect(lines[1]).toBe(
+			'January,13/01/2027,Expense,Debt owed to me: Dad,Dad owes 5K,"$5,000.00",Dad',
+		);
+		expect(lines[2]).toBe(
+			'January,12/01/2027,Income,Salary,"Salary, January","$10,000.00",',
+		);
+	});
+
+	it("adds a new entry timestamp and preserves it when edited", async () => {
+		const added = await addTransaction({
+			date: "2026-11-11",
+			amount: 42,
+			categoryId: "food",
+			type: "expense",
+			description: "Groceries",
+		});
+
+		const writtenAfterAdd = firestore.setDoc.mock.calls[0][1];
+		const savedEntry = writtenAfterAdd.transactions.find(
+			(transaction) => transaction.id === added.id,
+		);
+		expect(savedEntry.entryAt).toEqual(expect.any(String));
+
+		firestore.setDoc.mockClear();
+		firestore.getDoc.mockResolvedValue({
+			exists: () => true,
+			data: () => structuredClone(writtenAfterAdd),
+		});
+
+		await editTransaction(added.id, {
+			amount: 55,
+			description: "Edited groceries",
+		});
+		const writtenAfterEdit = firestore.setDoc.mock.calls[0][1];
+		const editedEntry = writtenAfterEdit.transactions.find(
+			(transaction) => transaction.id === added.id,
+		);
+		expect(editedEntry.entryAt).toBe(savedEntry.entryAt);
+		expect(editedEntry.amount).toBe(55);
+	});
+
 	it("persists portfolio goal, contribution sliders, and GIF settings", async () => {
 		const state = existingState();
 		state.meta.portfolioGoal = 250000;

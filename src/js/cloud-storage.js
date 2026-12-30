@@ -72,9 +72,13 @@ function normalizeCategory(category = {}, fallbackIndex = 0) {
 }
 
 function normalizeTransaction(transaction = {}, fallbackIndex = 0) {
+	const legacyEntryAt = transaction.date
+		? `${transaction.date}T00:00:00.000Z`
+		: new Date(0).toISOString();
 	return {
 		id: transaction.id || makeId(`t${fallbackIndex}_`),
 		date: transaction.date || "",
+		entryAt: transaction.entryAt || legacyEntryAt,
 		amount: Number.isFinite(Number(transaction.amount))
 			? Number(transaction.amount)
 			: 0,
@@ -338,6 +342,7 @@ export async function editTransaction(id, patch) {
 		...state.transactions[index],
 		...patch,
 		id,
+		entryAt: state.transactions[index].entryAt,
 	});
 
 	await saveStateOrThrow(state);
@@ -367,6 +372,95 @@ export async function clearAllData() {
 export async function exportData() {
 	const state = await getState();
 	return JSON.stringify(state, null, 2);
+}
+
+export async function exportTransactionsCsv() {
+	const state = await getState();
+	const categoriesById = new Map(
+		(state.categories || []).map((category) => [
+			category.id,
+			String(category.name || "Uncategorized"),
+		]),
+	);
+	const monthNames = [
+		"January",
+		"February",
+		"March",
+		"April",
+		"May",
+		"June",
+		"July",
+		"August",
+		"September",
+		"October",
+		"November",
+		"December",
+	];
+	const escapeCsv = (value) => {
+		const text = String(value ?? "");
+		return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+	};
+
+	const transactions = (state.transactions || []).slice().sort((a, b) => {
+		const entryTimeA = Date.parse(a.entryAt || "") || 0;
+		const entryTimeB = Date.parse(b.entryAt || "") || 0;
+		if (entryTimeA !== entryTimeB) return entryTimeB - entryTimeA;
+		return (
+			(b.date || "").localeCompare(a.date || "") ||
+			(b.id || "").localeCompare(a.id || "")
+		);
+	});
+
+	const rows = transactions.map((transaction) => {
+		const isoMatch = String(transaction.date || "").match(
+			/^\d{4}-(\d{2})-(\d{2})$/,
+		);
+		let month = "";
+		let date = "";
+		if (isoMatch) {
+			const monthIndex = Number(isoMatch[1]) - 1;
+			month = monthNames[monthIndex] || "";
+			date = `${isoMatch[2]}/${isoMatch[1]}/${String(transaction.date).slice(0, 4)}`;
+		}
+
+		const descriptionWithPerson = String(transaction.description || "");
+		const personMatch = descriptionWithPerson.match(/\[([^\]]+)\]|\{([^}]+)\}/);
+		const person = (personMatch?.[1] || personMatch?.[2] || "").trim();
+		const description = descriptionWithPerson
+			.replace(/\[([^\]]+)\]|\{([^}]+)\}/g, "")
+			.replace(/\s{2,}/g, " ")
+			.trim();
+		const amount = Number(transaction.amount || 0);
+		const formattedAmount = amount.toLocaleString("en-US", {
+			minimumFractionDigits: 2,
+			maximumFractionDigits: 2,
+		});
+
+		return [
+			month,
+			date,
+			transaction.type === "income" ? "Income" : "Expense",
+			categoriesById.get(transaction.categoryId) || "Uncategorized",
+			description,
+			`$${formattedAmount}`,
+			person,
+		]
+			.map(escapeCsv)
+			.join(",");
+	});
+
+	return [
+		[
+			"Month",
+			"Date",
+			"Transaction Type",
+			"Category",
+			"Description",
+			"Amount",
+			"Person",
+		].join(","),
+		...rows,
+	].join("\r\n");
 }
 
 export async function importData(jsonString) {

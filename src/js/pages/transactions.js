@@ -568,7 +568,16 @@ async function renderTransactions() {
 		});
 	}
 
-	transactions.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+	transactions.sort((a, b) => {
+		const entryTimeA = Date.parse(a.entryAt || "") || 0;
+		const entryTimeB = Date.parse(b.entryAt || "") || 0;
+		if (entryTimeA !== entryTimeB) return entryTimeB - entryTimeA;
+
+		return (
+			(b.date || "").localeCompare(a.date || "") ||
+			(b.id || "").localeCompare(a.id || "")
+		);
+	});
 
 	if (query && transactions.length === 0) {
 		const emptyMessage = document.createElement("li");
@@ -592,7 +601,7 @@ async function renderTransactions() {
                     ${formatDate(transaction.date)} • ${escapeHtml(transaction.description || "")}
                 </div>
                 <div class="small text-muted">
-                    ${escapeHtml(category ? category.name : "Uncategorized")}
+                    <strong class="text-dark">${escapeHtml(category ? category.name : "Uncategorized")}</strong>
 					${transaction.bankPool ? " · Bank pool" : ""}
                 </div>
             </div>
